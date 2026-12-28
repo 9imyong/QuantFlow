@@ -41,6 +41,7 @@ services:
       API_HOST: api
     volumes:
       - ./frontend/src:/app/src
+      - ./frontend/vite.config.js:/app/vite.config.js:ro
     depends_on: [api]
     ports: ["127.0.0.1:5173:5173"]
 volumes:
