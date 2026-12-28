@@ -179,3 +179,18 @@ def test_rollback(user):
     with pytest.raises(ValueError):
         submit(user, payload(), broker)
     assert not Order.objects.exists()
+
+
+def test_outstanding_visible_beyond_history_window(user, api):
+    pending, _ = submit(user, payload(limit=73000), MockBroker())
+    account = account_for(user)
+    Order.objects.bulk_create(
+        [Order(account=account, status="REJECTED", **payload()) for _ in range(51)]
+    )
+    orders = api.get("/api/state").json()["orders"]
+    assert len(orders) == 51
+    assert orders[-1]["id"] == str(pending.pk)
+    assert (
+        api.post("/api/cancel", {"id": str(pending.pk)}, format="json").status_code
+        == 200
+    )

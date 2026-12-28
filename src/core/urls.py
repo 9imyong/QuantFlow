@@ -1,5 +1,6 @@
 from django.contrib import auth
 from django.db import transaction
+from django.db.models import Q
 from django.middleware.csrf import get_token
 from django.urls import path
 from django.views.decorators.csrf import csrf_protect
@@ -14,7 +15,7 @@ from execution.models import Order
 from instruments import SAMPLES
 from market import quote
 from portfolio import summary
-from risk import available
+from risk import OPEN, available
 
 
 class RequestOrder(s.Serializer):
@@ -99,9 +100,12 @@ def logout(request):
 @transaction.atomic
 def state(request):
     account = service.locked(request.user)
-    orders = account.orders.order_by("-created").prefetch_related("fills", "events")[
-        :50
-    ]
+    recent = account.orders.order_by("-created").values("id")[:50]
+    orders = (
+        account.orders.filter(Q(id__in=recent) | Q(status__in=OPEN))
+        .order_by("-created")
+        .prefetch_related("fills", "events")
+    )
     return Response(
         dict(
             mode="MOCK",
