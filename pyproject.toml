@@ -1,0 +1,11 @@
+[project]
+name = "quantflow"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["django>=5.2,<5.3","djangorestframework","channels[daphne]","channels-redis","psycopg[binary]"]
+[dependency-groups]
+dev = ["pytest","pytest-django","pytest-asyncio","ruff","pip-audit"]
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+DJANGO_SETTINGS_MODULE = "core.settings"
+testpaths = ["tests"]
