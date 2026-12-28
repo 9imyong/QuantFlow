@@ -9,3 +9,8 @@ dev = ["pytest","pytest-django","pytest-asyncio","ruff","pip-audit"]
 pythonpath = ["src"]
 DJANGO_SETTINGS_MODULE = "core.settings"
 testpaths = ["tests"]
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff.lint.per-file-ignores]
+"src/core/asgi.py" = ["E402"]
+"src/execution/migrations/*" = ["RUF012"]
