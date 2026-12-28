@@ -1,0 +1,47 @@
+name: quantflow
+services:
+  db:
+    image: postgres:17.6-bookworm
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run sh infra/init.sh}
+      POSTGRES_DB: quantflow
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d quantflow"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  api:
+    build:
+      context: .
+      dockerfile: infra/api.Dockerfile
+    environment:
+      DJANGO_SECRET: ${DJANGO_SECRET:?run sh infra/init.sh}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_HOST: db
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - ./src:/app/src
+      - ./tests:/app/tests
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    command: sh -c "python src/manage.py migrate && cd src && daphne -b 0.0.0.0 -p 8000 core.asgi:application"
+  ui:
+    build: ./frontend
+    environment:
+      API_HOST: api
+    volumes:
+      - ./frontend/src:/app/src
+    depends_on: [api]
+    ports: ["127.0.0.1:5173:5173"]
+volumes:
+  data:
