@@ -90,4 +90,6 @@ def halt(user, value):
     account = locked(user)
     account.halted = value
     account.save(update_fields=["halted"])
+    if value:
+        account.plans.filter(status="RUNNING").update(status="STOPPED")
     refresh(account)

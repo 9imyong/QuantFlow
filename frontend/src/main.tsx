@@ -1,63 +1,22 @@
+import { Navigation, pages } from "./Navigation";
+import { Extras } from "./Extras";
+import { Automation, usePlans } from "./Automation";
 import "@fontsource-variable/noto-sans-kr";
 import { createRoot } from "react-dom/client";
 import { useEffect, useState, useRef, useCallback } from "react";
-import {
-  Activity,
-  Sun,
-  Moon,
-  LogOut,
-  OctagonPause,
-  Radio,
-  ChartCandlestick,
-  LayoutDashboard,
-  Wallet,
-  History,
-  Search,
-  Bot,
-  SlidersHorizontal,
-  FlaskConical,
-  Newspaper,
-  Brain,
-  Bell,
-  Settings,
-  Layers,
-} from "lucide-react";
+import { Activity, Sun, Moon, LogOut, OctagonPause, Radio } from "lucide-react";
 import { Button } from "./components/ui/button";
 import { Terminal } from "./Terminal";
 import type { Snapshot } from "./domain";
 import "./style.css";
+import { Toss } from "./Toss";
 
-const pages = [
-  "대시보드",
-  "주식 거래",
-  "자동매매",
-  "전략 관리",
-  "백테스팅",
-  "모의투자",
-  "포트폴리오",
-  "종목 검색",
-  "거래 내역",
-  "뉴스 및 공시",
-  "AI 분석",
-  "알림",
-  "시스템 설정",
-];
-const icons = [
-  LayoutDashboard,
-  ChartCandlestick,
-  Bot,
-  SlidersHorizontal,
-  FlaskConical,
-  Layers,
-  Wallet,
-  Search,
-  History,
-  Newspaper,
-  Brain,
-  Bell,
-  Settings,
-];
-type Session = { user: string | null; csrf: string };
+type Session = {
+  manual?: boolean;
+  toss: boolean;
+  user: string | null;
+  csrf: string;
+};
 async function api<T>(path: string, csrf = "", data?: object): Promise<T> {
   const res = await fetch("/api/" + path, {
     cache: "no-store",
@@ -87,8 +46,13 @@ function Logo() {
 }
 function App() {
   const [session, setSession] = useState<Session>();
+  const monitor = usePlans(session?.user ?? undefined);
+  const running = monitor.state?.plans.filter(
+    (p) => p.status === "RUNNING",
+  ).length;
   const [error, fail] = useState("");
   const [light, toggle] = useState(localStorage.theme === "light");
+  const live = session?.toss;
   const [page, go] = useState(0);
   const [data, set] = useState<Snapshot>();
   const [online, connect] = useState(false);
@@ -114,7 +78,7 @@ function App() {
       .catch(() => fail("서버에 연결할 수 없습니다."));
   }, []);
   useEffect(() => {
-    if (!session?.user) return;
+    if (!session?.user || live) return;
     let stop = false,
       timer: number,
       socket: WebSocket;
@@ -144,7 +108,7 @@ function App() {
       socket.close();
       generation.current++;
     };
-  }, [session, reload]);
+  }, [session, reload, live]);
   async function send(path: string, body: object) {
     if (busy) return;
     wait(true);
@@ -157,11 +121,12 @@ function App() {
         go(0);
       } else {
         await api(path, session?.csrf, body);
+        if (path === "halt") monitor.refresh();
         await reload();
       }
     } catch (e) {
       fail((e as Error).message);
-      if (session?.user) await reload();
+      if (session?.user && !live) await reload();
     } finally {
       wait(false);
     }
@@ -188,8 +153,8 @@ function App() {
                 <i key={i} style={{ height: v + "%" }} />
               ))}
             </div>
-            <h1>모의투자 로그인</h1>
-            <p>샘플 계좌와 가상 시세를 이용합니다.</p>
+            <h1>QuantFlow 로그인</h1>
+            <p>개인 대시보드에 로그인하세요.</p>
             <label>
               사용자 이름
               <input required autoComplete="username" name="username" />
@@ -220,31 +185,45 @@ function App() {
         <>
           <header>
             <Logo />
-            <b className="badge">MOCK · 샘플</b>
-            <span className="muted">자동매매 꺼짐</span>
-            <span
-              className={
-                "ml-auto flex items-center gap-1 " + (online ? "accent" : "up")
-              }
-            >
-              <Radio size={15} />
-              {online ? "연결됨" : "재연결 중"}
-            </span>
-            {data && (
-              <Button
-                className="stop"
-                onClick={() => {
-                  if (
-                    !data.halted ||
-                    confirm("신규 모의 주문을 다시 허용할까요?")
-                  )
-                    void send("halt", { halted: !data.halted });
-                }}
-                disabled={busy}
-              >
-                <OctagonPause />
-                {data.halted ? "중지 해제" : "긴급 중지"}
-              </Button>
+            {!!running && (
+              <span className="accent">모의 분할 주문 {running}개 실행 중</span>
+            )}
+            {live ? (
+              <span className="ml-auto accent">
+                {session.manual
+                  ? "토스증권 · 실계좌 수동 주문"
+                  : "토스증권 · 조회 전용"}
+              </span>
+            ) : (
+              <>
+                <b className="badge">MOCK · 샘플</b>
+
+                <span
+                  className={
+                    "ml-auto flex items-center gap-1 " +
+                    (online ? "accent" : "up")
+                  }
+                >
+                  <Radio size={15} />
+                  {online ? "연결됨" : "재연결 중"}
+                </span>
+                {data && (
+                  <Button
+                    className="stop"
+                    onClick={() => {
+                      if (
+                        !data.halted ||
+                        confirm("신규 모의 주문을 다시 허용할까요?")
+                      )
+                        void send("halt", { halted: !data.halted });
+                    }}
+                    disabled={busy}
+                  >
+                    <OctagonPause />
+                    {data.halted ? "중지 해제" : "긴급 중지"}
+                  </Button>
+                )}
+              </>
             )}
             <button
               aria-label="테마 전환"
@@ -262,49 +241,61 @@ function App() {
               <LogOut />
             </button>
           </header>
-          <div className="workspace">
-            <nav>
-              {pages.map((name, i) => {
-                const Icon = icons[i];
-                return (
-                  <button
-                    key={name}
-                    aria-current={page === i ? "page" : undefined}
-                    onClick={() => go(i)}
-                  >
-                    <Icon size={17} />
-                    {name}
-                  </button>
-                );
-              })}
-            </nav>
-            <main className="content">
-              <div className="flex items-center gap-3 mb-4">
-                <h1>{pages[page]}</h1>
-                <span className="muted">KRW · {session.user}</span>
-              </div>
-              {error && (
-                <div role="alert" className="warning">
-                  {error}{" "}
-                  <button onClick={() => location.reload()}>새로고침</button>
+          {live ? (
+            <Toss
+              manual={!!session.manual}
+              monitor={monitor}
+              csrf={session.csrf}
+              light={light}
+              error={error}
+            />
+          ) : (
+            <div className="workspace">
+              <Navigation page={page} go={go} />
+              <main className="content">
+                <div className="flex items-center gap-3 mb-4">
+                  <h1>{pages[page]}</h1>
+                  <span className="muted">KRW · {session.user}</span>
                 </div>
-              )}
-              {data?.halted && (
-                <p className="warning">
-                  신규 주문 중지 · 기존 주문은 직접 취소하세요. 보유 종목은
-                  유지됩니다.
-                </p>
-              )}
-              {data ? (
-                <Terminal {...{ page, data, go, send, light, busy }} />
-              ) : (
-                !error && "계좌 불러오는 중…"
-              )}
-            </main>
-          </div>
+                {error && (
+                  <div role="alert" className="warning">
+                    {error}{" "}
+                    <button onClick={() => location.reload()}>새로고침</button>
+                  </div>
+                )}
+                {data?.halted && (
+                  <p className="warning">
+                    신규 주문 중지 · 기존 주문은 직접 취소하세요. 보유 종목은
+                    유지됩니다.
+                  </p>
+                )}
+                {[9, 11, 12].includes(page) ? (
+                  <Extras
+                    page={page}
+                    monitor={monitor}
+                    favorites={data?.market.map((s) => ({
+                      name: s.name,
+                      symbol: s.code,
+                    }))}
+                  />
+                ) : page === 2 || page === 3 ? (
+                  <Automation
+                    manage={page === 3}
+                    monitor={monitor}
+                    csrf={session.csrf}
+                  />
+                ) : data ? (
+                  <Terminal {...{ page, data, go, send, light, busy }} />
+                ) : (
+                  !error && "계좌 불러오는 중…"
+                )}
+              </main>
+            </div>
+          )}
         </>
       )}
     </div>
   );
 }
+document.documentElement.style.zoom = localStorage.qfSize || "100%";
 createRoot(document.getElementById("root")!).render(<App />);

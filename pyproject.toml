@@ -2,7 +2,14 @@
 name = "quantflow"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
-dependencies = ["django>=5.2,<5.3","djangorestframework","channels[daphne]","channels-redis","psycopg[binary]"]
+dependencies = [
+    "django>=5.2,<5.3",
+    "djangorestframework",
+    "channels[daphne]",
+    "channels-redis",
+    "psycopg[binary]",
+    "websockets>=15,<16",
+]
 [dependency-groups]
 dev = ["pytest","pytest-django","pytest-asyncio","ruff","pip-audit"]
 [tool.pytest.ini_options]

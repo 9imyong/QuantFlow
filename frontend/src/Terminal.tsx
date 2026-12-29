@@ -1,3 +1,5 @@
+import { Allocation } from "./Allocation";
+import { Backtest } from "./Extras";
 import { useState } from "react";
 import { ArrowUpRight, Star } from "lucide-react";
 import { Chart } from "./Chart";
@@ -192,7 +194,7 @@ export function Terminal({ data, page, go, send, light, busy }: Props) {
           className={"stock row " + (code === x.code ? "selected" : "")}
           onClick={() => {
             select(x.code);
-            if (page === 7) go(1);
+            if (page === 10) go(1);
           }}
         >
           <span>
@@ -377,11 +379,35 @@ export function Terminal({ data, page, go, send, light, busy }: Props) {
     </section>
   );
   if (page === 8) return history;
-  if (page === 7) return watch;
+  if (page === 4)
+    return (
+      <div className="boards">
+        {watch}
+        <Backtest name={s.name + " · 샘플"} bars={s.bars} />
+      </div>
+    );
+  if (page === 10) return watch;
   if (page === 6)
     return (
       <>
         {stats}
+        <Allocation
+          items={data.positions.map((h) => ({
+            symbol: h.code,
+            name: stock(h.code).name,
+            currency: "KRW",
+            value: String(h.value),
+            profit: String(h.value - h.cost),
+            price: String(stock(h.code).price),
+            quantity: String(h.quantity),
+            average: String(h.cost / h.quantity),
+            rate: String(h.cost ? h.value / h.cost - 1 : 0),
+          }))}
+          open={(item) => {
+            select(item.symbol);
+            go(1);
+          }}
+        />
         {holdings}
       </>
     );

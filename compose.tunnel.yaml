@@ -1,4 +1,31 @@
 name: quantflow-tunnel
+x-runtime: &runtime
+  image: quantflow-api:${QF_RELEASE:?set an immutable release tag}
+  build:
+    context: .
+    dockerfile: infra/api.Dockerfile
+    target: release
+  environment: &env
+    DJANGO_SECRET: ${DJANGO_SECRET:?}
+    POSTGRES_PASSWORD: ${APP_PASSWORD:?}
+    DB_HOST: db
+    REDIS_URL: redis://redis:6379/0
+    PUBLIC_HOST: ${PUBLIC_HOST:?}
+  depends_on:
+    db: {condition: service_healthy}
+    redis: {condition: service_healthy}
+  restart: unless-stopped
+x-toss: &toss
+  <<: *env
+  TOSS_ENABLED: "1"
+  TOSS_MANUAL_ORDERS: ${TOSS_MANUAL_ORDERS:-0}
+  TOSS_AUTO_ORDERS: ${TOSS_AUTO_ORDERS:-0}
+x-worker: &worker
+  <<: *runtime
+  environment: *toss
+  secrets: [logininfo, toss]
+  depends_on:
+    api: {condition: service_healthy}
 services:
   db:
     extends: {file: compose.yaml, service: db}
@@ -10,18 +37,59 @@ services:
   redis:
     extends: {file: compose.yaml, service: redis}
     restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
   api:
-    extends: {file: compose.yaml, service: api}
+    <<: *runtime
+    environment: *toss
+    secrets: [logininfo, toss]
+    command: sh -ec 'python src/manage.py shell < bootstrap.py && cd src && exec daphne -b 0.0.0.0 -p 8000 core.asgi:application'
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost',8000),2).close()"]
+      interval: 5s
+      retries: 20
+  planner:
+    <<: *runtime
+    depends_on:
+      api: {condition: service_healthy}
+    command: python src/manage.py run_plans
+  paper:
+    <<: *worker
     environment:
-      POSTGRES_PASSWORD: ${APP_PASSWORD:?}
-      PUBLIC_HOST: ${PUBLIC_HOST:?}
+      <<: *toss
+      TOSS_AUTO_ORDERS: "0"
+      TOSS_MANUAL_ORDERS: "0"
+    command: python src/manage.py run_signals paper
+  history:
+    <<: *worker
+    environment:
+      <<: *toss
+      TOSS_AUTO_ORDERS: "0"
+      TOSS_MANUAL_ORDERS: "0"
+    command: python src/manage.py update_history
+  live:
+    <<: *worker
+    command: python src/manage.py run_signals live
+  watchdog:
+    <<: *runtime
+    environment:
+      <<: *env
+      ALERT_WEBHOOK: ${ALERT_WEBHOOK:-}
+    depends_on:
+      api: {condition: service_healthy}
+    command: python src/manage.py watch_signals
+  backup:
+    image: postgres:17.6-bookworm
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
     volumes:
-      - ./src:/app/src:ro
-      - ./infra/bootstrap.py:/app/bootstrap.py:ro
-    secrets: [logininfo]
-    command: sh -ec 'python src/manage.py migrate && python src/manage.py shell < bootstrap.py && cd src && exec daphne -b 0.0.0.0 -p 8000 core.asgi:application'
+      - backups:/backups
+      - ./infra/backup.sh:/backup.sh:ro
+    command: sh /backup.sh
     restart: unless-stopped
   web:
+    image: quantflow-web:${QF_RELEASE:?}
     build:
       context: ./frontend
       dockerfile: Dockerfile.tunnel
@@ -41,7 +109,10 @@ services:
     depends_on: [web]
     restart: unless-stopped
 secrets:
+  toss:
+    file: .env.toss
   logininfo:
     file: .logininfo
 volumes:
+  backups:
   data:

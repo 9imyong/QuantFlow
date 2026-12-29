@@ -51,3 +51,10 @@ if public_host := os.environ.get("PUBLIC_HOST"):
     DATABASES["default"]["USER"] = "quantflow"
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = True
+TOSS_ENABLED = os.environ.get("TOSS_ENABLED") == "1"
+
+# Only a separately configured HTTPS deployment can expose manual confirmation.
+MANUAL_ORDERS = (
+    TOSS_ENABLED and bool(public_host) and os.environ.get("TOSS_MANUAL_ORDERS") == "1"
+)
+AUTO_ORDERS = MANUAL_ORDERS and os.environ.get("TOSS_AUTO_ORDERS") == "1"

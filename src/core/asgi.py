@@ -8,7 +8,9 @@ from channels.auth import AuthMiddlewareStack
 from channels.generic.websocket import AsyncWebsocketConsumer
 from channels.routing import ProtocolTypeRouter, URLRouter
 from channels.security.websocket import AllowedHostsOriginValidator
-from django.urls import path
+from django.urls import path, re_path
+
+from core.ticks import Ticks
 
 
 class Updates(AsyncWebsocketConsumer):
@@ -32,7 +34,16 @@ application = ProtocolTypeRouter(
     {
         "http": http,
         "websocket": AllowedHostsOriginValidator(
-            AuthMiddlewareStack(URLRouter([path("ws/state", Updates.as_asgi())]))
+            AuthMiddlewareStack(
+                URLRouter(
+                    [
+                        path("ws/state", Updates.as_asgi()),
+                        re_path(
+                            r"^ws/toss/(?P<symbol>[A-Z0-9.-]{1,20})$", Ticks.as_asgi()
+                        ),
+                    ]
+                )
+            )
         ),
     }
 )

@@ -1,0 +1,12 @@
+services:
+  connector:
+    network_mode: host
+    command: tunnel --no-autoupdate --metrics 127.0.0.1:20245 run
+  api:
+    environment:
+      TOSS_AUTO_ORDERS: "0"
+  live:
+    profiles: [live]
+  watchdog:
+    environment:
+      WATCH_PAPER_ONLY: "1"

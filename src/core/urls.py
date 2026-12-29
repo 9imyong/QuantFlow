@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib import auth
 from django.db import transaction
 from django.db.models import Q
@@ -10,7 +11,8 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from broker import MockBroker
-from execution import service
+from core import manual, rulesets, strategies, toss
+from execution import automation, service
 from execution.models import Order
 from instruments import SAMPLES
 from market import quote
@@ -61,6 +63,10 @@ def identity(request):
     return Response(
         {
             "user": request.user.username if request.user.is_authenticated else None,
+            "toss": toss.owner(request.user),
+            "manual": settings.MANUAL_ORDERS
+            and toss.owner(request.user)
+            and request.is_secure(),
             "csrf": get_token(request),
         }
     )
@@ -156,6 +162,12 @@ def halt(request):
 
 
 urlpatterns = [
+    path("api/rulesets", rulesets.desk),
+    path("api/manual-orders", manual.orders),
+    path("api/manual-orders/size", manual.size),
+    path("api/strategies", strategies.strategies),
+    path("api/mock/plans", automation.plans),
+    path("api/toss/<str:kind>", toss.snapshot),
     path("api/session", session),
     path("api/login", login),
     path("api/logout", logout),

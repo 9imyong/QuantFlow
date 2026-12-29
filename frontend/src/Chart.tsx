@@ -6,9 +6,18 @@ import {
   ColorType,
 } from "lightweight-charts";
 import type { Stock } from "./domain";
-export function Chart({ stock, light }: { stock: Stock; light: boolean }) {
+export function Chart({
+  stock,
+  light,
+  label = "샘플 1분봉과 거래량",
+}: {
+  stock: Pick<Stock, "bars">;
+  light: boolean;
+  label?: string;
+}) {
   const node = useRef<HTMLDivElement>(null);
   const bars = stock.bars;
+  const renderBars = useRef<(rows: Stock["bars"]) => void>(() => {});
   useEffect(() => {
     const grid = { color: light ? "#e8edf3" : "#202a38" };
     const chart = createChart(node.current!, {
@@ -35,7 +44,7 @@ export function Chart({ stock, light }: { stock: Stock; light: boolean }) {
     candles
       .priceScale()
       .applyOptions({ scaleMargins: { top: 0.08, bottom: 0.26 } });
-    candles.setData(bars);
+
     const volume = chart.addSeries(HistogramSeries, {
       priceScaleId: "volume",
       priceLineVisible: false,
@@ -44,21 +53,20 @@ export function Chart({ stock, light }: { stock: Stock; light: boolean }) {
     volume
       .priceScale()
       .applyOptions({ scaleMargins: { top: 0.81, bottom: 0 } });
-    volume.setData(
-      bars.map((b) => ({
-        time: b.time,
-        value: b.volume,
-        color: (b.close >= b.open ? upColor : downColor) + "70",
-      })),
-    );
+    renderBars.current = (bars) => {
+      candles.setData(bars);
+      volume.setData(
+        bars.map((b) => ({
+          time: b.time,
+          value: b.volume,
+          color: (b.close >= b.open ? upColor : downColor) + "70",
+        })),
+      );
+    };
+    renderBars.current(stock.bars);
     chart.timeScale().fitContent();
     return () => chart.remove();
-  }, [bars, light]);
-  return (
-    <div
-      ref={node}
-      className="h-[320px] min-w-0"
-      aria-label="샘플 1분봉과 거래량"
-    />
-  );
+  }, [light]);
+  useEffect(() => renderBars.current(bars), [bars]);
+  return <div ref={node} className="h-[320px] min-w-0" aria-label={label} />;
 }

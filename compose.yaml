@@ -35,6 +35,20 @@ services:
       db: {condition: service_healthy}
       redis: {condition: service_healthy}
     command: sh -c "python src/manage.py migrate && cd src && daphne -b 0.0.0.0 -p 8000 core.asgi:application"
+  planner:
+    build:
+      context: .
+      dockerfile: infra/api.Dockerfile
+    environment:
+      DJANGO_SECRET: ${DJANGO_SECRET:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      DB_HOST: db
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - ./src:/app/src:ro
+    command: python src/manage.py run_plans
+    restart: unless-stopped
+    depends_on: [api]
   ui:
     build: ./frontend
     environment:

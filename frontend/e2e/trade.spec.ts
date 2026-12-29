@@ -73,3 +73,46 @@ test("샘플 계좌 주문, 다른 탭 갱신, 새로고침 및 취소", async (
     );
   }
 });
+
+test("모의 분할 매수 실행과 중지", async ({ page }) => {
+  const username = "e2e-" + randomUUID();
+  const password = randomUUID();
+  const manage = (script: string) =>
+    execFileSync(
+      "docker",
+      ["compose", "exec", "-T", "api", "python", "src/manage.py", "shell"],
+      { input: script },
+    );
+  manage(
+    `from django.contrib.auth.models import User; User.objects.create_user("${username}",password="${password}")\n`,
+  );
+  try {
+    await page.goto("/");
+    await page.getByLabel("사용자 이름").fill(username);
+    await page.getByLabel("비밀번호").fill(password);
+    await page.getByRole("button", { name: "로그인", exact: true }).click();
+    await expect(page.getByText("연결됨")).toBeVisible();
+    await page
+      .getByRole("navigation")
+      .getByText("자동매매", { exact: true })
+      .click();
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByText("모의 전략 시작").click();
+    await expect(page.getByText("0/3회", { exact: false })).toBeVisible();
+    manage(
+      `from execution.models import Plan; from django.utils import timezone; Plan.objects.filter(account__user__username="${username}").update(due=timezone.now())\n`,
+    );
+    await expect(page.getByText("1/3회", { exact: false })).toBeVisible({
+      timeout: 18000,
+    });
+    await page.getByText("전략 전체 중지").click();
+    await expect(page.getByText("중지", { exact: true })).toBeVisible();
+    manage(
+      `from execution.models import Plan; p=Plan.objects.get(account__user__username="${username}"); assert p.status=="STOPPED" and p.orders.count()==1\n`,
+    );
+  } finally {
+    manage(
+      `from django.contrib.auth.models import User; User.objects.filter(username="${username}").update(is_active=False)\n`,
+    );
+  }
+});
