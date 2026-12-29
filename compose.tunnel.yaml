@@ -1,0 +1,47 @@
+name: quantflow-tunnel
+services:
+  db:
+    extends: {file: compose.yaml, service: db}
+    environment:
+      APP_PASSWORD: ${APP_PASSWORD:?}
+    volumes:
+      - ./infra/init-db.sh:/docker-entrypoint-initdb.d/10-app.sh:ro
+    restart: unless-stopped
+  redis:
+    extends: {file: compose.yaml, service: redis}
+    restart: unless-stopped
+  api:
+    extends: {file: compose.yaml, service: api}
+    environment:
+      POSTGRES_PASSWORD: ${APP_PASSWORD:?}
+      PUBLIC_HOST: ${PUBLIC_HOST:?}
+    volumes:
+      - ./src:/app/src:ro
+      - ./infra/bootstrap.py:/app/bootstrap.py:ro
+    secrets: [logininfo]
+    command: sh -ec 'python src/manage.py migrate && python src/manage.py shell < bootstrap.py && cd src && exec daphne -b 0.0.0.0 -p 8000 core.asgi:application'
+    restart: unless-stopped
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.tunnel
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?}
+    volumes:
+      - ./infra/tunnel.conf.template:/etc/nginx/templates/default.conf.template:ro
+    ports: ["127.0.0.1:18486:80"]
+    depends_on: [api]
+    restart: unless-stopped
+  connector:
+    profiles: [connector]
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on: [web]
+    restart: unless-stopped
+secrets:
+  logininfo:
+    file: .logininfo
+volumes:
+  data:

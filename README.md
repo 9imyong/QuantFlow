@@ -31,3 +31,5 @@ docker compose exec api python src/manage.py shell -c 'from django.contrib.auth.
 - [테스트](docs/TEST_PLAN.md) · [환경 운영](docs/DEPLOYMENT.md) · [작업 규칙](AGENTS.md)
 
 버튼은 [shadcn/ui](frontend/shadcn-LICENSE.md) 기반. 차트는 [TradingView Lightweight Charts™](https://www.tradingview.com/) 사용.
+
+[Cloudflare Tunnel 모의 환경 설정](docs/DEPLOYMENT.md#cloudflare-tunnel-모의-환경)

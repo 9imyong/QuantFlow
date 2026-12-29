@@ -36,3 +36,5 @@
 |orders[].events[]|status, created|
 
 created는 시간대 포함 ISO 8601이다. 변경 신호는 주문 세부 정보를 포함하지 않으며 수신 직후 및 재접속 시 GET /api/state를 호출한다.
+
+터널 모의 환경에서 HTTPS 보안 쿠키 사용. WebSocket Origin은 설정한 HTTPS 출처만 허용. 로그인 요청 제한 초과 시 프록시에서 429 반환.

@@ -45,3 +45,9 @@ USE_TZ = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 SESSION_COOKIE_SAMESITE = CSRF_COOKIE_SAMESITE = "Strict"
 SESSION_COOKIE_AGE = 28800
+
+if public_host := os.environ.get("PUBLIC_HOST"):
+    ALLOWED_HOSTS = [public_host]
+    DATABASES["default"]["USER"] = "quantflow"
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = True
